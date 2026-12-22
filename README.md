@@ -83,10 +83,10 @@ Fill in from your own test run.
 
 | Measurement | Value |
 |---|---|
-| Peak CPU utilisation | |
-| Maximum replicas reached | |
-| Time to first scale-up | |
-| Time to scale back to 3 | |
+| Peak CPU utilisation | 120% |
+| Maximum replicas reached | 10 |
+| Time to first scale-up | 10sec |
+| Time to scale back to 3 | 15-20sec |
 
 ## Troubleshooting
 
