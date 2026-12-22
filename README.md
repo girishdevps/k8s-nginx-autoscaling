@@ -1,6 +1,7 @@
+cat > README.md <<'EOF'
 # Kubernetes Autoscaling Demo with NGINX
 
-An NGINX deployment on Kubernetes that scales with CPU load using a Horizontal Pod Autoscaler (HPA). BusyBox pods generate the traffic.
+An NGINX deployment on Kubernetes that serves web pages from a persistent volume and scales with CPU load using a Horizontal Pod Autoscaler (HPA). BusyBox pods generate the traffic.
 
 ## Architecture
 
@@ -8,6 +9,8 @@ An NGINX deployment on Kubernetes that scales with CPU load using a Horizontal P
 load-generator pods --> nginx-svc --> nginx pods (3 to 8)
                                           ^
                      metrics-server --> nginx-hpa
+
+nginx pods --> local-pvc --> local-pv --> folder on one node
 ```
 
 ## What is included
@@ -18,7 +21,8 @@ load-generator pods --> nginx-svc --> nginx pods (3 to 8)
 | Deployment | `nginx-deployment`, `nginx:1.25`, starts with 3 replicas |
 | Scheduling | `nodeSelector` `app=nginx`, toleration for `app=nginx:NoExecute` |
 | Resources | Requests 100m CPU / 64Mi, limits 500m CPU / 128Mi |
-| Rollout | RollingUpdate, `maxSurge: 0`, `maxUnavailable: 1` |
+| Rollout | RollingUpdate, `maxSurge: 1`, `maxUnavailable: 0` |
+| Storage | `local-pv` and `local-pvc`, 1Gi, `ReadWriteOnce`, `Retain` |
 | Service | `nginx-svc`, NodePort 32000 |
 | HPA | `nginx-hpa`, 3 to 8 replicas, target 50% CPU |
 | Load | `load-generator`, 3 pods with 30 request loops each |
@@ -26,25 +30,27 @@ load-generator pods --> nginx-svc --> nginx pods (3 to 8)
 ## Files
 
 - `app.yaml`: Namespace, Deployment and Service
+- `persistent-volume.yaml`: PersistentVolume on one node
+- `pv-claim.yaml`: PersistentVolumeClaim in `day`
 - `autoscale.yaml`: HPA and load generator
 
 ## Prerequisites
 
 - A Kubernetes cluster and `kubectl`
 - metrics-server installed
-- At least one node labelled for NGINX:
+- The volume folder created on the node named in `persistent-volume.yaml`
+- That node labelled for NGINX:
 
 ```bash
 kubectl label node <node-name> app=nginx
 ```
 
-The toleration only matters if that node is tainted with `app=nginx:NoExecute`. Adding this taint evicts pods that do not tolerate it.
-
 ## Run
 
 ```bash
 kubectl apply -f app.yaml
-kubectl get pods -n day
+kubectl apply -f persistent-volume.yaml -f pv-claim.yaml
+kubectl get pvc,pods -n day -o wide
 ```
 
 To open NGINX, run this and visit http://localhost:8080:
@@ -52,6 +58,24 @@ To open NGINX, run this and visit http://localhost:8080:
 ```bash
 kubectl port-forward svc/nginx-svc 8080:80 -n day
 ```
+
+## Change the web page
+
+The volume folder is mounted into every NGINX pod at `/usr/share/nginx/html/`. To find the folder on the node:
+
+```bash
+kubectl get pv local-pv -o jsonpath='{.spec.local.path}{"\n"}'
+```
+
+With kind, each node is a Docker container:
+
+```bash
+docker exec -it <node-name> sh
+echo "<h1>Version 2</h1>" > <volume-folder>/index.html
+exit
+```
+
+Refresh the browser. The change appears without restarting any pod. The data is lost if the node container is deleted.
 
 ## Load test
 
@@ -69,24 +93,11 @@ kubectl get pods -n day -w
 kubectl top pods -n day
 ```
 
-Stop the load:
+Stop the load (scale-down normally waits about 5 minutes):
 
 ```bash
 kubectl delete deploy load-generator -n day
 ```
-
-Scale-down normally waits about 5 minutes.
-
-## Results
-
-Fill in from your own test run.
-
-| Measurement | Value |
-|---|---|
-| Peak CPU utilisation | 120% |
-| Maximum replicas reached | 10 |
-| Time to first scale-up | 10sec |
-| Time to scale back to 3 | 15-20sec |
 
 ## Troubleshooting
 
@@ -94,12 +105,15 @@ Fill in from your own test run.
 |---|---|
 | HPA shows `<unknown>` | `kubectl top pods -n day` and metrics-server |
 | Pods `Pending` | `kubectl describe pod <name> -n day` |
-| No scale-up | Add load: `kubectl scale deploy load-generator -n day --replicas=6` |
+| PVC not found | The claim must be in namespace `day` |
+| `403 Forbidden` | Add `index.html` to the volume folder |
+| No scale-up | `kubectl scale deploy load-generator -n day --replicas=6` |
 
 ## Cleanup
 
 ```bash
 kubectl delete namespace day
+kubectl delete pv local-pv
 ```
 
 ## Next steps
@@ -108,3 +122,4 @@ kubectl delete namespace day
 - Add Prometheus and Grafana
 - Replace NGINX with a Flask API that has failure routes
 - Build a self-healing agent
+EOF
