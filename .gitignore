@@ -1,0 +1,22 @@
+# Secrets and cluster credentials
+.env
+.env.*
+kubeconfig
+*.kubeconfig
+*.pem
+*.key
+*secret*.yaml
+
+# Python (for the Flask app later)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Logs and editor files
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
