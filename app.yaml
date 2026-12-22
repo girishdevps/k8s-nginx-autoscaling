@@ -35,6 +35,9 @@ spec:
           image: nginx:1.25
           ports:
             - containerPort: 80
+          volumeMounts:
+            - mountPath: /usr/share/nginx/html/
+              name: my-volume
           resources:
             requests:
               cpu: "100m"
@@ -42,7 +45,10 @@ spec:
             limits:
               cpu: "500m"
               memory: "128Mi"
-       
+      volumes:
+        - name: my-volume
+          persistentVolumeClaim:
+            claimName: local-pvc
 ---
 apiVersion: v1
 kind: Service
